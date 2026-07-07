@@ -68,6 +68,19 @@ services:
       NEXT_PUBLIC_HOMEPAGE_PLATE_BACKGROUND: 'radial-gradient(103% 103% at 0% 0%, #7342E2 0%, #161E2D 100%)'
       NEXT_PUBLIC_HOMEPAGE_PLATE_TEXT_COLOR: '#F4F4EE'
 
+  # Stats reaches the backend directly on the compose network. The upstream
+  # default (http://host.docker.internal:80) hits the Caddy public edge, which
+  # 301s HTTP->HTTPS and then fails TLS for the internal hostname, so the stats
+  # startup waiter never passes -> the stats HTTP server never comes up -> nginx
+  # 502s -> the homepage "Daily transactions" chart shows "Something went wrong".
+  # NOTE: after recreating the stats container, `docker compose restart proxy`
+  # so nginx re-resolves the new stats IP (else it 502s on the stale one).
+  stats:
+    environment:
+      STATS__BLOCKSCOUT_API_URL: http://backend:4000
+      # user-ops indexer is disabled here, so don't gate charts on it
+      STATS__CONDITIONAL_START__USER_OPS_PAST_INDEXING_FINISHED__ENABLED: 'false'
+
   # Caddy owns 80/443, so bind Blockscout's nginx to localhost only.
   proxy:
     ports: !override
